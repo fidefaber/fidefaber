@@ -1,0 +1,13 @@
+{
+  "name": "fidefaber",
+  "owner": {
+    "name": "Bart Gambart"
+  },
+  "plugins": [
+    {
+      "name": "fidefaber",
+      "source": "./",
+      "description": "Keeps a Claude Code build honest to its goal: a handbrake that asks before a step drifts from the goal you set."
+    }
+  ]
+}

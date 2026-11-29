@@ -1,0 +1,320 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__fidefaber__get_goal"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh",
+            "args": [
+              "{{FIDEFABER}}/server/hooks/run.sh",
+              "uv_notice",
+              "SessionStart",
+              "{{FIDEFABER}}/.venv/bin/python"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "fidefaber",
+            "tool": "note_prompt",
+            "input": {
+              "prompt": "${prompt}",
+              "session_id": "${session_id}",
+              "transcript": "${transcript_path}"
+            },
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "/bin/sh",
+            "args": [
+              "{{FIDEFABER}}/server/hooks/run.sh",
+              "check_running.py",
+              "UserPromptSubmit",
+              "{{FIDEFABER}}/.venv/bin/python"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "ExitPlanMode",
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "fidefaber",
+            "tool": "check_plan",
+            "input": {
+              "plan": "${tool_input.plan}",
+              "plan_file": "${tool_input.planFilePath}",
+              "folder": "${cwd}",
+              "session_id": "${session_id}",
+              "tool_use": "${tool_use_id}"
+            },
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "/bin/sh",
+            "args": [
+              "{{FIDEFABER}}/server/hooks/run.sh",
+              "check_running.py",
+              "PreToolUse",
+              "{{FIDEFABER}}/.venv/bin/python"
+            ],
+            "timeout": 40,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "fidefaber",
+            "tool": "check_change",
+            "input": {
+              "tool": "${tool_name}",
+              "file": "${tool_input.file_path}",
+              "folder": "${cwd}",
+              "session_id": "${session_id}",
+              "content": "${tool_input.content}",
+              "new_string": "${tool_input.new_string}",
+              "new_source": "${tool_input.new_source}",
+              "old_string": "${tool_input.old_string}",
+              "notebook": "${tool_input.notebook_path}",
+              "tool_use": "${tool_use_id}"
+            },
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "/bin/sh",
+            "args": [
+              "{{FIDEFABER}}/server/hooks/run.sh",
+              "guard_files.py",
+              "PreToolUse",
+              "{{FIDEFABER}}/.venv/bin/python"
+            ],
+            "timeout": 10,
+            "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "command": "/bin/sh",
+            "args": [
+              "{{FIDEFABER}}/server/hooks/run.sh",
+              "check_running.py",
+              "PreToolUse",
+              "{{FIDEFABER}}/.venv/bin/python"
+            ],
+            "timeout": 40,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh",
+            "args": [
+              "{{FIDEFABER}}/server/hooks/run.sh",
+              "guard_files.py",
+              "PreToolUse",
+              "{{FIDEFABER}}/.venv/bin/python"
+            ],
+            "timeout": 10,
+            "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "command": "/bin/sh",
+            "args": [
+              "{{FIDEFABER}}/server/hooks/run.sh",
+              "note_shell.py",
+              "PreToolUse",
+              "{{FIDEFABER}}/.venv/bin/python"
+            ],
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__fidefaber__allow_detour",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh",
+            "args": [
+              "{{FIDEFABER}}/server/hooks/run.sh",
+              "confirm_detour.py",
+              "PreToolUse",
+              "{{FIDEFABER}}/.venv/bin/python"
+            ],
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh",
+            "args": [
+              "{{FIDEFABER}}/server/hooks/run.sh",
+              "show_words.py",
+              "PreToolUse",
+              "{{FIDEFABER}}/.venv/bin/python"
+            ],
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__fidefaber__(note_prompt|note_change|note_stop|check_plan|check_change|review_turn)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh",
+            "args": [
+              "{{FIDEFABER}}/server/hooks/run.sh",
+              "hook_only.py",
+              "PreToolUse",
+              "{{FIDEFABER}}/.venv/bin/python"
+            ],
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "fidefaber",
+            "tool": "note_change",
+            "input": {
+              "session_id": "${session_id}",
+              "file": "${tool_input.file_path}",
+              "tool": "${tool_name}",
+              "content": "${tool_input.content}",
+              "new_string": "${tool_input.new_string}",
+              "new_source": "${tool_input.new_source}",
+              "old_string": "${tool_input.old_string}",
+              "agent_id": "${agent_id}",
+              "notebook": "${tool_input.notebook_path}"
+            },
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "/bin/sh",
+            "args": [
+              "{{FIDEFABER}}/server/hooks/run.sh",
+              "check_running.py",
+              "PostToolUse",
+              "{{FIDEFABER}}/.venv/bin/python"
+            ],
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh",
+            "args": [
+              "{{FIDEFABER}}/server/hooks/run.sh",
+              "note_shell.py",
+              "PostToolUse",
+              "{{FIDEFABER}}/.venv/bin/python"
+            ],
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh",
+            "args": [
+              "{{FIDEFABER}}/server/hooks/run.sh",
+              "show_words.py",
+              "Stop",
+              "{{FIDEFABER}}/.venv/bin/python"
+            ],
+            "timeout": 10
+          },
+          {
+            "type": "mcp_tool",
+            "server": "fidefaber",
+            "tool": "note_stop",
+            "input": {
+              "session_id": "${session_id}"
+            },
+            "timeout": 10
+          },
+          {
+            "type": "mcp_tool",
+            "server": "fidefaber",
+            "tool": "review_turn",
+            "input": {
+              "session_id": "${session_id}",
+              "folder": "${cwd}",
+              "stop_active": "${stop_hook_active}"
+            },
+            "timeout": 40
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "Edit|Write|NotebookEdit|mcp__fidefaber__allow_detour",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh",
+            "args": [
+              "{{FIDEFABER}}/server/hooks/run.sh",
+              "note_box.py",
+              "PermissionRequest",
+              "{{FIDEFABER}}/.venv/bin/python"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

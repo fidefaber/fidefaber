@@ -1,0 +1,53 @@
+{
+  "name": "fidefaber",
+  "version": "0.0.0",
+  "description": "Keeps a Claude Code build honest to its goal: a handbrake that asks before a step drifts from the goal you set.",
+  "author": {
+    "name": "Bart Gambart"
+  },
+  "license": "MIT",
+  "keywords": [
+    "goal",
+    "drift",
+    "hooks",
+    "review"
+  ],
+  "userConfig": {
+    "judge_model": {
+      "type": "string",
+      "title": "Judge model",
+      "description": "The model the judge runs on. Your Claude plan must include it.",
+      "default": "claude-fable-5-2"
+    },
+    "judge_call_limit": {
+      "type": "number",
+      "title": "Judge-call limit",
+      "description": "How many judge calls one project may make before judging pauses. At the limit every check says it could not check, and you decide. Raise it to go on.",
+      "default": 200,
+      "min": 0
+    },
+    "claude_path": {
+      "type": "string",
+      "title": "Path to claude",
+      "description": "The full path to the claude command, if it is not on PATH. Leave empty to find it.",
+      "default": ""
+    }
+  },
+  "mcpServers": {
+    "fidefaber": {
+      "command": "/bin/sh",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/server/start.sh"
+      ],
+      "env": {
+        "UV_PROJECT_ENVIRONMENT": "${CLAUDE_PLUGIN_DATA}/venv",
+        "CLAUDE_PLUGIN_DATA": "${CLAUDE_PLUGIN_DATA}",
+        "CLAUDE_PROJECT_DIR": "${CLAUDE_PROJECT_DIR}",
+        "FIDEFABER_JUDGE_MODEL": "${user_config.judge_model}",
+        "FIDEFABER_JUDGE_LIMIT": "${user_config.judge_call_limit}",
+        "FIDEFABER_CLAUDE": "${user_config.claude_path}",
+        "FIDEFABER_TEST_SWITCH": ""
+      }
+    }
+  }
+}
