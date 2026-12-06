@@ -412,12 +412,16 @@ def refused_plainly(r: subprocess.CompletedProcess) -> bool:
             and out.get("permissionDecisionReason") == NEEDS_UV_HERE and "not found" not in r.stderr)
 
 
-def launch(cwd: Path, path: str, *args: str, stdin: str = "{}", project: Path | None = None) -> subprocess.CompletedProcess:
+def launch(cwd: Path, path: str, *args: str, stdin: str = "{}", project: Path | None = None,
+           data: Path | None = None) -> subprocess.CompletedProcess:
     """Run the launcher as Claude Code would: from Claude's current folder, with the hook input on stdin, and
-    CLAUDE_PROJECT_DIR set to the folder the session started in (when `project` is given)."""
+    CLAUDE_PROJECT_DIR set to the folder the session started in (when `project` is given), and the plugin's
+    own data folder in CLAUDE_PLUGIN_DATA (when `data` is given)."""
     env = {"PATH": path, "HOME": str(cwd)}
     if project is not None:
         env["CLAUDE_PROJECT_DIR"] = str(project)
+    if data is not None:
+        env["CLAUDE_PLUGIN_DATA"] = str(data)
     return subprocess.run(["/bin/sh", str(LAUNCHER), *args], cwd=cwd, input=stdin, capture_output=True, text=True, timeout=30, env=env)
 
 
@@ -944,6 +948,124 @@ async def stand_in(top: Path) -> None:
     check("stand-in: the launcher and the stand-in ship", "server/start.sh" in listed and "server/stand_in.awk" in listed)
 
 
+# ---------------------------------------------------------------- UX, 4 Dec 2026: the box and the welcome
+
+GOAL_UX = "A reading list app for one person. It must not need an account or a server."
+CHOICE_UX = "YOUR CHOICE:\n1. Keep the goal (Claude changes or drops this step)\n2. Allow this one step as a detour\n3. Change the goal"
+WRITTEN_UX = "This change is already written. The handbrake reports it after the fact."
+UNKNOWN_UX = "THE GAP:\nNot known. Nothing was judged.\n\nYOUR CHOICE:\nThe handbrake neither allows nor refuses this step. You decide."
+WELCOME = "fidefaber is installed. Want to set a goal for this project? Just say yes."
+
+
+def box_layout() -> None:
+    """The handbrake's words as GOAL / THE GAP / YOUR CHOICE. Presentation only: the judge is asked the same."""
+    import handbrake
+    import judge
+    import record_view
+    v = judge.Verdict(verdict="drift", would_create="Asks the user to sign in before showing the list.",
+                      gap="the step adds a login screen, which the goal rules out.",
+                      lines=[{"line": "It must not need an account", "status": "crossed", "where": "login.html asks for an account"},
+                             {"line": "It must not need a server", "status": "kept", "where": ""}])
+    box = ("GOAL:\n" + GOAL_UX + "\n\nTHE GAP:\nThe step adds a login screen, which the goal rules out.\n"
+           'It crosses "It must not need an account": login.html asks for an account.\n\n' + CHOICE_UX)
+    m = handbrake.drift_message("reading-list", GOAL_UX, v)
+    check("UX: a raise is GOAL, THE GAP (with the crossed must-not line) and YOUR CHOICE, in that order, nothing more", m == box)
+    check("UX: what the step makes it do and the track name stay out of the box", "sign in" not in m and "reading-list" not in m)
+    t = handbrake.drift_message("reading-list", GOAL_UX, v, turn_end=True)
+    check("UX: a turn-end raise adds one plain line first: already written, reported after the fact", t == WRITTEN_UX + "\n\n" + box)
+    two = judge.Verdict(verdict="drift", gap="", lines=[{"line": "No server", "status": "crossed", "where": "api.py starts one."},
+                                                        {"line": "No account", "status": "crossed", "where": "login.html"}])
+    check("UX: with no gap from the judge, a plain one; each crossed line on its own line",
+          "THE GAP:\nThis step does not serve the goal.\n" 'It crosses "No server": api.py starts one.\n'
+          'It crosses "No account": login.html.\n\n' in handbrake.drift_message("t", GOAL_UX, two))
+    exact = "x" * 600
+    check("UX: a goal of up to 600 characters is shown in full", f"GOAL:\n{exact}\n\nTHE GAP:" in handbrake.drift_message("t", exact, v))
+    long = " ".join(f"word{i}" for i in range(200))
+    shown = handbrake.drift_message("reading-list", long, v).split("GOAL:\n", 1)[1].split("\n\nTHE GAP:", 1)[0]
+    tail = " … (the full goal is in .fidefaber/goals/reading-list.md)"
+    check("UX: a longer goal is cut at a word, says where the full goal is, and is otherwise word for word",
+          shown.endswith(tail) and len(shown) <= 600 + len(tail) and (long + " ").startswith(shown[:-len(tail)] + " "))
+    u = handbrake.unchecked_message("the judge could not be reached", "reading-list", GOAL_UX)
+    check("UX: could not check: the reason, GOAL, THE GAP (not known) and YOUR CHOICE (you decide)",
+          u == "HANDBRAKE COULD NOT CHECK THIS: the judge could not be reached.\n\nGOAL:\n" + GOAL_UX + "\n\n" + UNKNOWN_UX)
+    check("UX: could not check without a goal at hand: no GOAL part", handbrake.unchecked_message("no goal is stored") ==
+          "HANDBRAKE COULD NOT CHECK THIS: no goal is stored.\n\n" + UNKNOWN_UX)
+    sys.path.insert(0, str(HERE / "hooks"))
+    hook_words = (HERE / "hooks" / "check_running.py").read_text()
+    check("UX: the hook's own 'could not check' has the same THE GAP and YOUR CHOICE",
+          "THE GAP:\\nNot known. Nothing was judged.\\n\\nYOUR CHOICE:\\nThe handbrake neither allows nor refuses this step. You decide." in hook_words)
+    check("UX: the record names a raise by its gap, also a turn-end raise, and older entries as before",
+          record_view.first_line(m) == "The step adds a login screen, which the goal rules out."
+          and record_view.first_line(t) == "The step adds a login screen, which the goal rules out."
+          and record_view.first_line(u) == "the judge could not be reached."
+          and record_view.first_line("HANDBRAKE: an old line.\n\nGoal for x, word for word:\ny") == "an old line.")
+
+
+def welcome(top: Path) -> None:
+    """A one-time welcome in a project without a goal, after the install. Never blocks, writes nothing in the project,
+    remembers "once" in the plugin's own data folder."""
+    fake = top / "w-fake"
+    fake.mkdir()
+    (fake / "uv").write_text('#!/bin/sh\ntouch "$PWD/uv-ran"\n')
+    (fake / "uv").chmod(0o755)
+    with_uv, no_uv = f"{fake}:/usr/bin:/bin", "/usr/bin:/bin"
+    data = top / "w-data"
+    plain = new_project(top, "w-plain")
+    subprocess.run(["git", "init", "-q", str(plain)], check=True)
+    (plain / "sub").mkdir()
+    before = tree(plain)
+    first = launch(plain, with_uv, "uv_notice", "SessionStart", project=plain, data=data)
+    out = said(first)
+    context = (out.get("hookSpecificOutput") or {}).get("additionalContext", "")
+    check("welcome: in a project without a goal, after the install, the user sees the welcome, word for word, blocking nothing",
+          first.returncode == 0 and out.get("systemMessage") == WELCOME and not {"decision", "continue"} & set(out))
+    check("welcome: Claude is told that a yes starts the goal interview",
+          (out.get("hookSpecificOutput") or {}).get("hookEventName") == "SessionStart" and "goal_interview" in context and "yes" in context)
+    again = [launch(plain, with_uv, "uv_notice", "SessionStart", project=plain, data=data),
+             launch(plain / "sub", with_uv, "uv_notice", "SessionStart", project=plain / "sub", data=data)]
+    check("welcome: once per project: not again, also not from a subfolder of the same repository",
+          all(r.returncode == 0 and not r.stdout.strip() for r in again))
+    marks = sorted(p.name for p in (data / "welcomed").iterdir()) if (data / "welcomed").is_dir() else []
+    check("welcome: 'once' is remembered in the plugin's own data folder, one empty file named by a hash of the project",
+          len(marks) == 1 and re.fullmatch(r"[0-9a-f]{64}", marks[0]) and (data / "welcomed" / marks[0]).stat().st_size == 0)
+    check("welcome: nothing is written in the project, and uv is never started", tree(plain) == before and not (plain / "uv-ran").exists())
+    goal = new_project(top, "w-goal")
+    (goal / ".fidefaber").mkdir()
+    other = new_project(top, "w-other")
+    quiet = [launch(goal, with_uv, "uv_notice", "SessionStart", project=goal, data=data),
+             launch(other, with_uv, "uv_notice", "SessionStart", project=other),
+             launch(other, with_uv, "uv_notice", "SessionStart", "/usr/bin/false", project=other, data=data)]
+    check("welcome: not in a project with a goal, not without the plugin's data folder, not in a manual install",
+          all(r.returncode == 0 and not r.stdout.strip() for r in quiet) and len(list((data / "welcomed").iterdir())) == 1)
+    missing = launch(other, no_uv, "uv_notice", "SessionStart", project=other, data=data)
+    check("welcome: without uv, the uv notice instead, and the welcome is kept for later",
+          said(missing) == {"systemMessage": NEEDS_UV} and len(list((data / "welcomed").iterdir())) == 1)
+    shut = top / "w-shut"
+    shut.mkdir()
+    shut.chmod(0o500)
+    try:
+        locked = launch(other, with_uv, "uv_notice", "SessionStart", project=other, data=shut)
+    finally:
+        shut.chmod(0o700)
+    check("welcome: when 'once' cannot be remembered, no welcome at all (never a repeat), and nothing fails",
+          locked.returncode == 0 and not locked.stdout.strip() and not locked.stderr.strip())
+    later = launch(other, with_uv, "uv_notice", "SessionStart", project=other, data=data)
+    check("welcome: another project gets its own one welcome", said(later).get("systemMessage") == WELCOME)
+
+
+def setup_message() -> None:
+    """The README's copy-paste setup message: the approved steps, the login check, the exact timing sentence."""
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    block = text.split("```text\n", 1)[1].split("\n```", 1)[0] if "## Set it up" in text and "```text\n" in text else ""
+    check("setup: the message checks the claude command is logged in (claude auth status) and, if not, says how, asking first, official docs only",
+          "claude auth status" in block and "not logged in" in block and "official Claude Code docs" in block)
+    check("setup: the message gives Claude the timing sentence word for word",
+          "The first change of each turn is judged before it is written; later changes and shell edits are reviewed "
+          "at the end of the turn and reported after the fact." in block)
+    check("setup: the restart is said two ways, and SECURITY.md is pointed to before the install",
+          "Quit the Claude app (Cmd+Q)" in block and "Close this session. Click New, choose Code, and pick this same folder." in block
+          and text.index("SECURITY.md") < text.index("## What it does"))
+
 async def main() -> None:
     os.environ["FIDEFABER_CLAUDE"] = NO_CLAUDE
     os.environ["PATH"] = "/usr/bin:/bin"
@@ -956,7 +1078,7 @@ async def main() -> None:
                 check(f"{part.__name__} ran to the end ({type(e).__name__}: {e})", False)
         for part in (lambda: launcher(top), blocking_hooks, hook_only_calls, notebook_hooks, lambda: sealed_judge(top), no_model_by_default, no_personal_words, session_ids,
                      lambda: project_folder_rule(top), lambda: answer_in_time(top), lambda: links_once(top), lambda: exec_form_install(top),
-                     lambda: uv_missing(top)):
+                     lambda: uv_missing(top), box_layout, lambda: welcome(top), setup_message):
             try:
                 part()
             except Exception as e:  # noqa: BLE001

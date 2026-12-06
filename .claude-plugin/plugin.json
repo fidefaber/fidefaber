@@ -1,6 +1,6 @@
 {
   "name": "fidefaber",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "description": "Keeps a Claude Code build honest to its goal: a handbrake that asks before a step drifts from the goal you set.",
   "author": {
     "name": "Bart Gambart"

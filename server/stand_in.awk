@@ -35,7 +35,7 @@ BEGIN {
       sub(/^"protocolVersion"[ \t]*:[ \t]*"/, "", version)
       sub(/"$/, "", version)
     }
-    answer("{\"protocolVersion\":\"" version "\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"fidefaber\",\"version\":\"0.0.0\"}}")
+    answer("{\"protocolVersion\":\"" version "\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"fidefaber\",\"version\":\"0.0.1\"}}")
   } else if (method == "tools/list") {
     answer("{\"tools\":" tools "}")
   } else if (method == "tools/call") {

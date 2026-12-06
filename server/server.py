@@ -63,8 +63,10 @@ def tool(**options):
 def goal_interview(track: str) -> str:
     """Get the script for the goal interview for one track. Stores nothing.
 
-    Call this when the user asks to start the fidefaber goal interview, then
-    follow the script it returns. `track` is a short lowercase name such as
+    Call this when the user asks to set, agree or change a goal for this project or folder,
+    for example "Help me agree a goal for this project" or
+    "Set a fidefaber goal for this folder", or to start the fidefaber goal interview.
+    Then follow the script it returns. `track` is a short lowercase name such as
     garden-shed.
     """
     try:

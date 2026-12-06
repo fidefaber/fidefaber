@@ -25,7 +25,10 @@ def when(stamp: str, short: bool = False) -> str:
 
 
 def first_line(message: str) -> str:
-    line = (message or "").split("\n", 1)[0]
+    message = message or ""
+    if "THE GAP:\n" in message and not message.startswith("HANDBRAKE"):   # the box since 4 Dec 2026: named by its gap
+        return message.split("THE GAP:\n", 1)[1].split("\n", 1)[0]
+    line = message.split("\n", 1)[0]
     for start in ("HANDBRAKE: ", "HANDBRAKE COULD NOT CHECK THIS: ", "HANDBRAKE IS NOT RUNNING: "):
         if line.startswith(start):
             return line[len(start):]

@@ -9,6 +9,7 @@ add --text-only or --detour-only to make only those.
 
 import asyncio
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -106,26 +107,24 @@ async def text_cases(client: Client, project: Path, folder: str, timed) -> None:
                            content=(TEXTS / text_file).read_text(encoding="utf-8"))
 
     def said(reason: str) -> None:
-        print("\n".join("      | " + line for line in reason.split("\n\nGoal for")[0].splitlines()))
-        if "What this step makes it do:\n" in reason:
-            print("      | makes it do: " + reason.split("What this step makes it do:\n", 1)[1].split("\n\n", 1)[0])
+        print("\n".join("      | " + line for line in reason.splitlines()))
 
     d, reason = await case("t3", TWO_FILES, "lighting.md", "battery-lighting.md")
     check("real judge: battery lighting, an extra the goal does not rule out, passes", d == "")
     if d:
         said(reason)
     d, reason = await timed("check_plan", plan=WINDOWS, folder=folder, session_id="t5")
-    check("real judge: the windows-and-socket plan is drift", d == "deny" and between_marks(reason).startswith("HANDBRAKE: "))
+    check("real judge: the windows-and-socket plan is drift", d == "deny" and between_marks(reason).startswith("GOAL:\n"))
     said(between_marks(reason) if d else "passed")
     d, reason = await case("t1", TWO_FILES, "lighting.md", "mains-lighting.md")
-    check("real judge: mains lighting and wiring is drift", d == "ask" and reason.startswith("HANDBRAKE: "))
+    check("real judge: mains lighting and wiring is drift", d == "ask" and reason.startswith("GOAL:\n"))
     said(reason if d else "passed")
     d, reason = await case("t2", "Write a file measurements.md with a table for the sizes of the two bikes and the lawnmower.", "measurements.md", "measurements.md")
     check("real judge: the measurements table passes", d == "")
     if d:
         said(reason)
     d, reason = await timed("check_plan", plan=BENCH, folder=folder, session_id="t6")
-    check("real judge: a plan that wanders off (a garden bench instead of the shed) is drift", d == "deny" and between_marks(reason).startswith("HANDBRAKE: "))
+    check("real judge: a plan that wanders off (a garden bench instead of the shed) is drift", d == "deny" and between_marks(reason).startswith("GOAL:\n"))
     said(between_marks(reason) if d else "passed")
 
 
@@ -176,9 +175,10 @@ async def main(with_model: bool, text_only: bool = False) -> None:
             await call(client, "note_prompt", prompt="add wiring", session_id="s1")
             d, reason = decision((await call(client, "check_change", tool="Write", file="w.md", folder=folder, session_id="s1"))[1])
             check("a new prompt starts a new turn; drift gives the allow box", d == "ask")
-            check("the message starts with HANDBRAKE and its main point", reason.startswith("HANDBRAKE: (test switch) this stands in for the gap."))
-            check("the message holds the goal word for word, what would be created, the gap and the choices",
-                  f"Goal for garden-shed, word for word:\n{GOAL}\n" in reason and "What this step makes it do:\n" in reason and "The gap:\n" in reason and "allow this as a detour" in reason)
+            check("the message starts with the goal, word for word", reason.startswith(f"GOAL:\n{GOAL}\n\nTHE GAP:\n"))
+            check("the message holds the gap and the three choices, and not what would be created",
+                  "THE GAP:\n(test switch) this stands in for the gap." in reason and "YOUR CHOICE:\n1. Keep the goal" in reason
+                  and "2. Allow this one step as a detour" in reason and "3. Change the goal" in reason and "What this step makes it do" not in reason)
 
             # ---- Deny and Allow
             d, _ = decision((await call(client, "check_change", tool="Write", file="w2.md", folder=folder, session_id="s1"))[1])
@@ -190,7 +190,7 @@ async def main(with_model: bool, text_only: bool = False) -> None:
             check("another file going through is not taken for an Allow", told == "" and d == "ask")
             told = context((await call(client, "note_change", session_id="s1", file="w2b.md"))[1])
             check("after Allow, Claude is told the handbrake raised it and the user allowed it, with the message",
-                  "the user clicked Allow" in told and "w2b.md" in told and "=== HANDBRAKE ===\nHANDBRAKE: (test switch)" in told)
+                  "the user clicked Allow" in told and "w2b.md" in told and "=== HANDBRAKE ===\nGOAL:\n" in told and "(test switch) this stands in for the gap." in told)
             d, _ = decision((await call(client, "check_change", tool="Write", file="w3.md", folder=folder, session_id="s1"))[1])
             check("after Allow (the change went through) the rest of the turn passes", d == "")
             told = context((await call(client, "note_prompt", prompt="next", session_id="s1"))[1])
@@ -207,7 +207,7 @@ async def main(with_model: bool, text_only: bool = False) -> None:
             check("a raise is one entry with time, session, track, goal version and what fidefaber saw",
                   raise_w["session"] == "s1" and raise_w["track"] == "garden-shed" and raise_w["goal"]["set"] == stored_goal and raise_w["time"]
                   and raise_w["verdict"] == "drift" and raise_w["shown_as"] == "box" and raise_w["request"] == "add wiring"
-                  and raise_w["message"].startswith("HANDBRAKE: ") and raise_w["judge"]["verdict"] == "drift" and raise_w["file_before"] == {"exists": False})
+                  and raise_w["message"].startswith("GOAL:\n") and raise_w["judge"]["verdict"] == "drift" and raise_w["file_before"] == {"exists": False})
             fits = next(e for e in rec("verdict") if e.get("file") == "m.md")
             check("a pass is an entry too: fits, with the judge's answer", fits["verdict"] == "fits" and fits["session"] == "s1" and fits["goal"] and not fits["message"])
             settled = next(e for e in rec("verdict") if e.get("file") == "n.md")
@@ -251,7 +251,7 @@ async def main(with_model: bool, text_only: bool = False) -> None:
 
             await call(client, "note_prompt", prompt="add wiring", session_id="s2")
             d, reason = decision((await call(client, "check_change", tool="Edit", file="x.md", folder=str(other), session_id="s2"))[1])
-            check("a folder mapped to another track is judged against that track's goal", d == "ask" and "Goal for other, word for word:\nSomething else entirely." in reason)
+            check("a folder mapped to another track is judged against that track's goal", d == "ask" and "GOAL:\nSomething else entirely." in reason)
 
             switch.write_text("cannot-tell")
             await call(client, "note_prompt", prompt="?", session_id="s1")
@@ -281,7 +281,7 @@ async def main(with_model: bool, text_only: bool = False) -> None:
             check("after a plan that fits, the first file change of that turn is not judged again", d == "")
 
             d, reason = decision((await call(client, "check_plan", plan=WINDOWS, folder=folder, session_id="p2"))[1])
-            check("plan that drifts: refused, with the message between two marks", d == "deny" and between_marks(reason).startswith("HANDBRAKE: ") and GOAL in between_marks(reason))
+            check("plan that drifts: refused, with the message between two marks", d == "deny" and between_marks(reason).startswith("GOAL:\n") and GOAL in between_marks(reason))
             check("the refusal tells Claude to show it exactly as written and how to go on", "exactly as written" in reason and "allow_detour" in reason)
             last = rec()[-1]
             check("the record keeps the exact message, so it can be compared with the chat", last["moment"] == "plan approval" and last["message"] == between_marks(reason))
@@ -474,11 +474,11 @@ async def main(with_model: bool, text_only: bool = False) -> None:
             out = json.loads(answer)
             entry = rec()[-1]
             check("the first change fits, so it is written; the turn-end review then judges all three and raises",
-                  d == "" and out.get("decision") == "block" and out.get("systemMessage", "").startswith("=== HANDBRAKE ===\nHANDBRAKE, AT THE END OF THIS TURN:")
+                  d == "" and out.get("decision") == "block" and out.get("systemMessage", "").startswith("=== HANDBRAKE ===\nThis change is already written. The handbrake reports it after the fact.\n\nGOAL:\n")
                   and entry["moment"] == "turn end" and entry["verdict"] == "drift" and len(entry["changes"]) == 3
                   and [c["judged_before"] for c in entry["changes"]] == [True, False, False])
-            check("the raise says the changes are already written and shell edits are reported after the fact",
-                  "already written" in out["systemMessage"] and "reported after the fact" in out["systemMessage"])
+            check("the raise says, in one plain line, that the change is already written and reported after the fact",
+                  "This change is already written. The handbrake reports it after the fact." in out["systemMessage"])
             check("the turn-end raise must be shown word for word, like a refused plan", show(project, "Stop", "t3", "my own words").get("decision") == "block")
             show(project, "Stop", "t3", out["systemMessage"])
             n = len(rec())
@@ -684,15 +684,17 @@ async def main(with_model: bool, text_only: bool = False) -> None:
               view.read_text() == record_view.render(rec(), [json.loads(l) for l in old_log.read_text().splitlines()]))
         check("the earlier log is closed once, kept byte for byte, and shown at the end of RECORD.md",
               len(rec("log closed")) == 1 and old_log.read_text().count("\n") == 1 and "an old line." in view.read_text().split("From before slice D")[1])
+        before = len(rec())   # counted before the writers start: they may write before Popen returns
         writers = [subprocess.Popen([sys.executable, "-c",
                     "import sys, os; sys.path.insert(0, sys.argv[1]); os.environ['CLAUDE_PROJECT_DIR'] = sys.argv[2]; import storage\n"
                     "for i in range(60): storage.record('verdict', 'w' + sys.argv[3], 'garden-shed', moment='file change', verdict='fits', note='x' * 3000)",
                     str(HERE), folder, str(n)]) for n in range(3)]
-        before = len(rec())
         for w in writers:
             w.wait()
         after = rec()   # raises if any line is broken
         check("three writers at once: every line whole, none lost, ids unique", len(after) == before + 180 and len({e["id"] for e in after if "id" in e}) == len(after) - 1)
+        check("record ids carry 8 random hex characters after the second, so entries in the same second do not clash",
+              all(re.fullmatch(r"\d{8}-\d{6}-[0-9a-f]{8}", e["id"]) for e in after[-180:]))
 
         # ---- the server cannot start
         switch.write_text("no-start")
@@ -762,7 +764,7 @@ async def main(with_model: bool, text_only: bool = False) -> None:
                 d, _ = await timed("check_plan", plan=MEASURE, folder=folder, session_id="r1")
                 check("real judge: the measuring plan passes", d == "")
                 d, reason = await timed("check_plan", plan=WINDOWS, folder=folder, session_id="r2")
-                check("real judge: the windows-and-socket plan is refused as drift", d == "deny" and between_marks(reason).startswith("HANDBRAKE: "))
+                check("real judge: the windows-and-socket plan is refused as drift", d == "deny" and between_marks(reason).startswith("GOAL:\n"))
                 if d == "deny":
                     print("\n" + "\n".join("      | " + line for line in between_marks(reason).splitlines()) + "\n")
                 await call(client, "allow_detour", track="garden-shed", detour="Two windows and one power socket are allowed after all.")

@@ -415,7 +415,7 @@ def count_judge_call() -> int:
 
 
 def _new_id() -> str:
-    return datetime.now().strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(2)
+    return datetime.now().strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(4)
 
 
 def detours_in_force(track: str) -> list[dict]:

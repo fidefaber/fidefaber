@@ -1,6 +1,6 @@
 [project]
 name = "fidefaber"
-version = "0.0.0"
+version = "0.0.1"
 description = "An MCP server and hooks for Claude Code that keep a build honest to its goal."
 requires-python = ">=3.13"
 dependencies = [

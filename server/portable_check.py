@@ -109,6 +109,18 @@ def with_settings(**values: str):
     return Scope()
 
 
+def limit_words() -> None:
+    """At the judge-call limit, the user is told the name of the setting they actually have."""
+    import handbrake
+    with with_settings(CLAUDE_PLUGIN_DATA="/tmp/fidefaber-data"):
+        plugin = handbrake.raise_the_limit()
+    with with_settings(CLAUDE_PLUGIN_DATA=""):
+        manual = handbrake.raise_the_limit()
+    check("at the limit, a plugin install names its judge_call_limit setting, not the server's variable",
+          "judge_call_limit" in plugin and "FIDEFABER_JUDGE_LIMIT" not in plugin and "ask Claude" in plugin)
+    check("at the limit, a manual install still names FIDEFABER_JUDGE_LIMIT", "FIDEFABER_JUDGE_LIMIT" in manual)
+
+
 def files_and_settings() -> None:
     # ---- what ships
     listed = shipped()
@@ -251,9 +263,16 @@ def inside_root(path: Path | None) -> bool:
 def plugin_files() -> None:
     manifest = read_json(".claude-plugin/plugin.json")
     options = manifest.get("userConfig") or {}
-    check("the plugin manifest: name fidefaber, version 0.0.0, an author, MIT",
-          manifest.get("name") == PLUGIN and manifest.get("version") == "0.0.0"
+    check("the plugin manifest: name fidefaber, version 0.0.1, an author, MIT",
+          manifest.get("name") == PLUGIN and manifest.get("version") == "0.0.1"
           and bool((manifest.get("author") or {}).get("name")) and manifest.get("license") == "MIT")
+    version = '"' + manifest.get("version", "") + '"'
+    check("the same version everywhere it is stated: pyproject, uv.lock, the stand-in server, the README, the CHANGELOG's top entry",
+          f"\nversion = {version}" in (ROOT / "pyproject.toml").read_text()
+          and f'name = "fidefaber"\nversion = {version}' in (ROOT / "uv.lock").read_text()
+          and f'\\"version\\":\\"{manifest.get("version")}\\"' in (HERE / "stand_in.awk").read_text()
+          and f"version {manifest.get('version')}." in (ROOT / "README.md").read_text()
+          and (ROOT / "CHANGELOG.md").read_text().split("\n## ", 2)[1].startswith(manifest.get("version", "") + "\n"))
     check("the plugin's user settings: judge_model, judge_call_limit, claude_path, each in the documented shape",
           set(options) == set(SETTING_FOR.values())
           and all({"type", "title", "description"} <= set(o) and set(o) <= OPTION_KEYS
@@ -416,6 +435,10 @@ def setup_script() -> None:
 
 def main() -> None:
     files_and_settings()
+    try:
+        limit_words()
+    except Exception as e:  # noqa: BLE001 - a part that breaks is a failure
+        check(f"limit_words ran to the end ({type(e).__name__}: {e})", False)
     asyncio.run(through_the_server())
     setup_script()
     plugin_files()

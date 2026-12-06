@@ -1,12 +1,62 @@
 # fidefaber
 
-fidefaber keeps a Claude Code build faithful to a goal you approved. You agree one goal paragraph with Claude, and fidefaber stores it with the project. While Claude builds, a separate judge compares each step with that goal. When a step drifts, fidefaber pulls the handbrake: it stops, shows you the goal and the gap in plain words, and you choose to keep the goal (change or drop the step), allow this one step as a detour, or change the goal.
+Keeps a Claude Code build faithful to the goal you agreed.
+
+## Set it up
+
+Start a new Claude Code session in your project's folder and paste this message:
+
+```text
+Please set up fidefaber for me (https://github.com/fidefaber/fidefaber), step by step. Before each step, tell me in one plain sentence what you are about to do, and ask me before running anything. If anything fails, stop and tell me plainly what went wrong.
+1. Check that I'm on a Mac and that my Claude Code version is 2.1.328 or later. If not, tell me how to update.
+2. Check that the claude command works and is logged in (claude auth status). If it is missing, offer to install it; if it is not logged in, tell me plainly how to log in. Ask me first, use only the method in Anthropic's official Claude Code docs, and tell me which page you used.
+3. Check whether uv is installed. If not, offer to install it.
+4. Add the plugin marketplace fidefaber/fidefaber and install the fidefaber plugin. Use the current Claude Code docs for the exact commands; do not guess.
+5. Tell me how to restart, in plain steps. If you just installed uv, say: "Quit the Claude app (Cmd+Q) and open it again. This also closes any other open sessions. Then click New, choose Code, and pick this same folder." Otherwise say: "Close this session. Click New, choose Code, and pick this same folder." Tell me that after the restart fidefaber asks whether I want to set a goal, and I just say yes.
+6. Finally, explain in two short sentences what will happen when a step drifts from my goal. Say that fidefaber stops and shows me the goal, the gap and my choice, and use this sentence word for word for the timing: "The first change of each turn is judged before it is written; later changes and shell edits are reviewed at the end of the turn and reported after the fact."
+```
+
+Careful? Read [SECURITY.md](SECURITY.md) before you install: it says what fidefaber runs on your Mac and what it sends.
+
+## What it does
+
+- **One goal.** You agree one goal paragraph with Claude, and fidefaber keeps it with the project.
+- **A judge on every step.** A separate judge compares Claude's steps with that goal.
+- **The handbrake.** When a step drifts from the goal, fidefaber stops and asks you what to do.
+
+The first change of each turn is judged before it is written; later changes and shell edits are reviewed at the end of the turn and reported after the fact.
+
+## Three asks
+
+1. **Set it up.** Paste the message above. Claude asks before each command.
+2. **Say yes.** After the restart, fidefaber asks: "Want to set a goal for this project? Just say yes."
+3. **Agree the goal.** Claude asks you a few short questions and shows you one goal paragraph. Nothing is stored until you say yes to it.
+
+## What the handbrake looks like
+
+```text
+=== HANDBRAKE ===
+GOAL:
+A reading list app for one person. It must not need an account or a server.
+
+THE GAP:
+The step adds a login screen and a user account, which the goal rules out.
+It crosses "It must not need an account": login.html asks for an account.
+
+YOUR CHOICE:
+1. Keep the goal (Claude changes or drops this step)
+2. Allow this one step as a detour
+3. Change the goal
+=== END HANDBRAKE ===
+```
+
+When the change is already written (at the end of a turn), the box starts with one more line: "This change is already written. The handbrake reports it after the fact."
 
 It is a Claude Code plugin: an MCP server plus hooks.
 
 ## Status
 
-Early: version 0.0.0. It has had one real-world test, a two-day build by one builder (see [Results](#results)). It runs on macOS. Linux is untested and Windows is not supported.
+Early: version 0.0.1. It has had one real-world test, a two-day build by one builder (see [Results](#results)). It runs on macOS. Linux is untested and Windows is not supported.
 
 ## What it can and cannot stop
 
@@ -49,10 +99,13 @@ The judge also runs with auto memory off. Settings your organisation manages sti
 
 ## Install
 
-Everything happens inside Claude Code: you never need to open Terminal. Start a session in a folder without a fidefaber goal, your home folder for example.
+Everything happens inside Claude Code: you never need to open Terminal. The [setup message](#set-it-up) at the top does it all, step by step. What it does:
 
-1. **uv.** Ask Claude: "install uv for me". Claude asks before it runs the uv installer, unless your permission mode lets it run commands on its own. Then restart the session.
-2. **The plugin.** Ask Claude: "add the fidefaber plugin: run `claude plugin marketplace add fidefaber/fidefaber`, then `claude plugin install fidefaber@fidefaber`". In Claude Code in a terminal you can instead type `/plugin install fidefaber --marketplace fidefaber/fidefaber` (Claude Code v2.1.275 or later). Then restart the session.
+1. **uv.** Claude offers to install it. Claude asks before it runs the uv installer, unless your permission mode lets it run commands on its own.
+2. **The plugin.** Claude runs `claude plugin marketplace add fidefaber/fidefaber`, then `claude plugin install fidefaber@fidefaber`. In Claude Code in a terminal you can instead type `/plugin install fidefaber --marketplace fidefaber/fidefaber` (Claude Code v2.1.275 or later).
+3. **One restart.** The plugin's server starts only in a new session: in the desktop app `/reload-plugins` does not start it. After installing uv, quit the Claude app and open it again, because the app reads where programs are installed only when it starts.
+
+After the restart, in a project without a goal, fidefaber asks once: "fidefaber is installed. Want to set a goal for this project? Just say yes." It asks once per project and never blocks anything. It remembers that it asked in its own data folder (under `~/.claude/plugins/data/`), not in your project.
 
 If uv goes missing later, fidefaber says so in plain words. In a folder without a goal you get one notice when a session starts, and nothing is blocked. In a folder with a goal every step is refused with the same advice; shell commands are refused there too, so install uv from a session in a folder without a goal.
 
@@ -110,7 +163,7 @@ In a manual install the settings are the server's environment variables `FIDEFAB
 
 ## Your first goal
 
-In the project folder, ask Claude to set a fidefaber goal for this folder. Claude interviews you and shows you one goal paragraph. Nothing is stored until you say yes to that exact paragraph. Claude then maps the folder to the goal's track, and from then on the handbrake judges work in that folder.
+In the project folder, say yes to the welcome, or ask Claude: "Help me agree a goal for this project" or "Set a fidefaber goal for this folder". Claude interviews you and shows you one goal paragraph. Nothing is stored until you say yes to that exact paragraph. Claude then maps the folder to the goal's track, and from then on the handbrake judges work in that folder.
 
 ## The record
 

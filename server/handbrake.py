@@ -19,6 +19,7 @@ from __future__ import annotations
 import difflib
 import hashlib
 import json
+import os
 import re
 import time
 from dataclasses import dataclass, field
@@ -30,9 +31,12 @@ import storage
 
 START_MARK = "=== HANDBRAKE ==="
 END_MARK = "=== END HANDBRAKE ==="
-CHOICES = (
-    "What you can do: keep the goal (change or drop this step), allow this as a detour, or change the goal."
-)
+# The box the user sees (UX, 4 Dec 2026): GOAL, THE GAP, YOUR CHOICE. Words only; the judge is asked the same.
+CHOICES = "YOUR CHOICE:\n1. Keep the goal (Claude changes or drops this step)\n2. Allow this one step as a detour\n3. Change the goal"
+ALREADY_WRITTEN = "This change is already written. The handbrake reports it after the fact."
+NOT_JUDGED = ("THE GAP:\nNot known. Nothing was judged.\n\n"
+              "YOUR CHOICE:\nThe handbrake neither allows nor refuses this step. You decide.")
+GOAL_SHOWN = 600   # a longer goal is cut at a word in the box; the goal file keeps every word
 
 # Claude's own plan files. A plan is judged once, at approval, not when its file is written.
 PLANS_FOLDER = Path.home() / ".claude" / "plans"
@@ -69,34 +73,42 @@ class Outcome:
 
 # --------------------------------------------------------------------------- the words
 
+def shown_goal(track: str, goal: str) -> str:
+    """The goal word for word; a very long one cut at a word, saying where the full goal is."""
+    if len(goal) <= GOAL_SHOWN:
+        return goal
+    cut = goal[:GOAL_SHOWN + 1].rsplit(" ", 1)[0].rstrip() or goal[:GOAL_SHOWN]
+    return f"{cut} … (the full goal is in .fidefaber/goals/{track}.md)"
+
+
 def crossed_lines(verdict: judge.Verdict) -> str:
     crossed = [x for x in verdict.lines if x.get("status") == "crossed"]
-    if not crossed:
-        return ""
-    return "Lines of the goal this crosses:\n" + "\n".join(f'- "{x["line"]}": {x["where"]}' for x in crossed) + "\n\n"
+    return "".join(f'\nIt crosses "{x["line"]}": {str(x["where"]).rstrip(".")}.' for x in crossed)
 
 
 def drift_message(track: str, goal: str, verdict: judge.Verdict, turn_end: bool = False) -> str:
-    gap = verdict.gap or "this step does not serve the goal."
-    head = (f"HANDBRAKE, AT THE END OF THIS TURN: {gap}\n\n"
-            f"These changes are already written; the handbrake reports them after the fact. {SHELL_AFTER_THE_FACT}\n\n"
-            if turn_end else f"HANDBRAKE: {gap}\n\n")
+    gap = verdict.gap.strip() or "this step does not serve the goal."
+    gap = gap[:1].upper() + gap[1:]
     return (
-        head
-        + f"Goal for {track}, word for word:\n{goal}\n\n"
-        + f"What this step makes it do:\n{verdict.would_create}\n\n"
-        + f"The gap:\n{gap}\n\n"
-        + crossed_lines(verdict)
-        + f"{CHOICES}"
+        (f"{ALREADY_WRITTEN}\n\n" if turn_end else "")
+        + f"GOAL:\n{shown_goal(track, goal)}\n\n"
+        + f"THE GAP:\n{gap}{crossed_lines(verdict)}\n\n"
+        + CHOICES
     )
 
 
 def unchecked_message(reason: str, track: str | None = None, goal: str | None = None) -> str:
-    text = f"HANDBRAKE COULD NOT CHECK THIS: {reason}. Nothing was judged."
+    text = f"HANDBRAKE COULD NOT CHECK THIS: {reason}.\n\n"
     if track and goal:
-        text += f"\n\nGoal for {track}, word for word:\n{goal}"
-    text += "\n\nThe step is neither approved nor refused by the handbrake. You decide."
-    return text
+        text += f"GOAL:\n{shown_goal(track, goal)}\n\n"
+    return text + NOT_JUDGED
+
+
+def raise_the_limit() -> str:
+    """How to go on at the judge-call limit, in the words of the user's own install (plugin or manual)."""
+    if os.environ.get("CLAUDE_PLUGIN_DATA", "").strip():
+        return "To go on, ask Claude to raise fidefaber's judge_call_limit setting, then start a new session"
+    return "To go on, raise FIDEFABER_JUDGE_LIMIT"
 
 
 def block(message: str) -> str:
@@ -206,7 +218,7 @@ def _judge(track: str, step: str, moment: str = "change") -> Outcome:
             since = f" since {counted['since']}" if counted["since"] else ""
             return Outcome("unchecked", unchecked_message(
                 f"the judge-call limit of {limit} for this project is reached ({counted['calls']} judge calls{since}). "
-                "Judging is paused, and nothing is passed as fine. To go on, raise FIDEFABER_JUDGE_LIMIT", track, goal.paragraph),
+                f"Judging is paused, and nothing is passed as fine. {raise_the_limit()}", track, goal.paragraph),
                 f"judge-call limit reached: {counted['calls']} of {limit}")
         verdict = judge.judge(goal.paragraph, step, [d["text"] for d in detours])
         if verdict.started:

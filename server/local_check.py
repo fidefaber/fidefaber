@@ -123,6 +123,11 @@ async def main() -> None:
 
         async with Client(params) as client:
             tools = sorted(t.name for t in (await client.list_tools()).tools)
+            described = {t.name: t.description or "" for t in (await client.list_tools()).tools}
+            check("goal_interview starts on plain words: \"Help me agree a goal for this project\", \"Set a fidefaber goal for this folder\"",
+                  "set, agree or change a goal for this project or folder" in described.get("goal_interview", "")
+                  and "Help me agree a goal for this project" in described.get("goal_interview", "")
+                  and "Set a fidefaber goal for this folder" in described.get("goal_interview", ""))
             check("server starts and lists exactly its eleven tools", tools == ["allow_detour", "check_change", "check_plan", "get_goal", "goal_interview", "note_change", "note_prompt", "note_stop", "review_turn", "save_goal", "use_track"])
 
             error, text = await call(client, "get_goal", track="reading-list")

@@ -36,7 +36,8 @@ MESSAGE = (
 WAIT_SECONDS = 2.0   # the server may be signing in at this very moment
 ANSWER_SECONDS = 35.0   # the server's own hook gives up after 30 seconds
 COULD_NOT = ("HANDBRAKE COULD NOT CHECK THIS: fidefaber's server is running, but its answer to this step never came "
-             "(its check failed or took too long). Nothing was judged.")
+             "(its check failed or took too long).\n\n"
+             "THE GAP:\nNot known. Nothing was judged.\n\nYOUR CHOICE:\nThe handbrake neither allows nor refuses this step. You decide.")
 
 
 def answer(decision: str, reason: str, system_message: str = "") -> None:

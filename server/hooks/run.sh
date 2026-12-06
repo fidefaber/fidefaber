@@ -23,6 +23,15 @@
 #                         session in a folder without a goal
 #   without a goal        one notice when a session starts (uv_notice), and
 #                         nothing is ever blocked
+#
+# The welcome (4 Dec 2026): with uv there, in a project without a goal, the
+# same SessionStart hook shows "fidefaber is installed. Want to set a goal for
+# this project? Just say yes." once per project, and never again, whatever the
+# answer. "Once" is an empty file in the plugin's own data folder, which Claude
+# Code puts in CLAUDE_PLUGIN_DATA (only ever a quoted path), named by a hash of
+# the project's main folder: nothing is written in the project. When that file
+# cannot be written, there is no welcome, so it can never repeat. A manual
+# install has no such folder and gets no welcome.
 
 case "$1" in
   check_running.py|confirm_detour.py|guard_files.py|hook_only.py|note_box.py|note_shell.py|show_words.py|uv_notice) ;;
@@ -58,6 +67,16 @@ if [ "$1" = uv_notice ]; then
     cat <<'EOF'
 {"systemMessage": "fidefaber needs uv, and it is not installed. Ask Claude: 'install uv for me', then restart the session."}
 EOF
+  elif [ "$goal" = no ] && [ -z "$3" ] && [ -n "$main" ] && [ -n "$CLAUDE_PLUGIN_DATA" ]; then
+    key=$(printf '%s' "$main" | /usr/bin/shasum -a 256 2>/dev/null)
+    key=${key%% *}
+    welcomed="$CLAUDE_PLUGIN_DATA/welcomed"
+    if [ "${#key}" -eq 64 ] && [ ! -e "$welcomed/$key" ] && /bin/mkdir -p "$welcomed" 2>/dev/null \
+       && ( set -C; : > "$welcomed/$key" ) 2>/dev/null; then
+      cat <<'EOF'
+{"systemMessage": "fidefaber is installed. Want to set a goal for this project? Just say yes.", "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "fidefaber: this project has no goal yet, and the user has just been shown: 'fidefaber is installed. Want to set a goal for this project? Just say yes.' If the user says yes, start the fidefaber goal interview for this folder (call fidefaber's goal_interview) and follow its script. If the user says no or talks about something else, do not bring it up again."}}
+EOF
+    fi
   fi
   exit 0
 fi
